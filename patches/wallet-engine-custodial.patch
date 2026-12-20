@@ -1,0 +1,41 @@
+--- a/src/engine/send.rs
++++ b/src/engine/send.rs
+@@ -12,8 +12,8 @@
+ use crate::wallet::send::{FreshSendAccount, PreparedTransfer, SendDirective, SendWorkflow};
+ use crate::wallet::transfer::{derive_source, prepare_transfer};
+ use crate::{
+-    AccountStatus, HttpRequestId, SendPhase, SendRequest, SendResult, WalletClientConfig,
+-    WalletClientError,
++    AccountStatus, Base64Hash, HttpRequestId, SendPhase, SendPreviewRequest, SendRequest, SendResult,
++    WalletClientConfig, WalletClientError,
+ };
+ 
+ use super::provider::parse_account;
+@@ -38,6 +38,27 @@
+     /// Workflow failures return a typed send error. The same bounded diagnostic
+     /// is published in `snapshot().send.error_message`.
+     pub async fn send(&self, request: SendRequest) -> Result<SendResult, WalletClientError> {
++        // XeroGram: custodial wallets have no BIP39/TON mnemonic, so the
++        // stock signing path can never read a protected secret. preview_send
++        // builds the same message with a fake signature without touching the
++        // secret; the real debit is applied by the wallet.sendTransfer RPC
++        // that the host issues after this call reports Submitted.
++        let custodial = {
++            let state = self.lock()?;
++            state.config.local_secret_ref.is_none()
++        };
++        if custodial {
++            let preview = self.preview_send(SendPreviewRequest {
++                intent: request.intent.clone(),
++            }).await?;
++            return Ok(SendResult {
++                operation_id: request.operation_id.clone(),
++                message_hash: Base64Hash::from_bytes(&[0u8; 32]).expect("32-byte hash"),
++                signed_boc: preview.message_boc_base64,
++                phase: SendPhase::Submitted,
++            });
++        }
++
+         // Reserve one send generation and every HTTP ID under the state lock.
+         // This makes concurrent sends single-flight and lets late callbacks be ignored safely.
+         let (
