@@ -995,22 +995,35 @@ jobs:
         shell: pwsh
         run: |
           $mem = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory
-          $free = (Get-PSDrive C).Free
           $available = $mem.CommitLimit - $mem.CommittedBytes
-          Write-Host "C free $([math]::Round($free/1GB,1)) GiB, commit headroom $([math]::Round($available/1GB,1)) GiB"
-          Get-CimInstance Win32_PageFileUsage | Format-Table Name,AllocatedBaseSize,CurrentUsage
+          $pages = @(Get-CimInstance Win32_PageFileUsage)
+          $pages | Format-Table Name,AllocatedBaseSize,CurrentUsage
+          $used = @($pages | ForEach-Object { $_.Name.Substring(0,2) })
+          $disks = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3')
+          $disks | Format-Table DeviceID,FreeSpace,FileSystem
+          Write-Host "Initial commit headroom $([math]::Round($available/1GB,1)) GiB"
           if ($available -lt 26GB) {
-            if ($free -lt 48GB) { throw "Insufficient disk space for pagefile and build outputs" }
-            "expand=true" >> $env:GITHUB_OUTPUT
+            $disk = $disks | Where-Object {
+              $_.DeviceID -notin $used -and $_.FileSystem -eq 'NTFS' -and $_.FreeSpace -ge 18GB
+            } | Sort-Object FreeSpace -Descending | Select-Object -First 1
+            if ($disk) {
+              $size = [math]::Min(24.0, [math]::Floor($disk.FreeSpace / 1GB) - 6)
+              "drive=$($disk.DeviceID)" >> $env:GITHUB_OUTPUT
+              "size=${size}GB" >> $env:GITHUB_OUTPUT
+              Write-Host "Additional pagefile on $($disk.DeviceID) of ${size}GB"
+            } else {
+              Write-Warning "No unused paging volume. Using isolated single-process compilation."
+            }
           }
 
-      - name: Reserve paging space on the temporary Windows runner
-        if: steps.memory.outputs.expand == 'true'
+      - name: Reserve paging space on an unused runner volume
+        if: steps.memory.outputs.drive != ''
+        continue-on-error: true
         uses: al-cheb/configure-pagefile-action@b158448acc98bbaeed7513afc5c84229405b33ad
         with:
-          disk-root: 'C:'
-          minimum-size: 24GB
-          maximum-size: 24GB
+          disk-root: ${{ steps.memory.outputs.drive }}
+          minimum-size: ${{ steps.memory.outputs.size }}
+          maximum-size: ${{ steps.memory.outputs.size }}
 
       - name: Verify live Windows commit limit
         shell: pwsh
@@ -1022,7 +1035,9 @@ jobs:
             Start-Sleep -Seconds 2
           }
           Write-Host "Commit limit $([math]::Round($mem.CommitLimit/1GB,1)) GiB, headroom $([math]::Round($available/1GB,1)) GiB"
-          if ($available -lt 24GB) { throw "Windows did not provide enough commit headroom for MSVC" }
+          Get-CimInstance Win32_PageFileUsage | Format-Table Name,AllocatedBaseSize,CurrentUsage
+          if ($available -lt 24GB) { Write-Warning "Headroom below target. One compiler per source, one at a time." }
+          if ($available -lt 8GB) { throw "Insufficient memory even for a single compile task" }
 
       - name: Build.
         # Release each compiler process after one source file, including generated Qt resources.
