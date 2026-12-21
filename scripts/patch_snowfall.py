@@ -22,6 +22,7 @@ INCLUDES_OLD = "#include <QtGui/QWindow>\n"
 INCLUDES_NEW = """#include <QtGui/QWindow>
 
 // XeroGram: falling snowflakes (header-only, no extra CMake sources).
+#include "core/xero_snow_settings.h"
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QRect>
 #include <QtCore/QTimerEvent>
@@ -77,11 +78,20 @@ public:
 
 protected:
 	void timerEvent(QTimerEvent*) override {
-		if (isHidden() || (window() && window()->isMinimized())) {
+		const auto &settings = XeroSnowSettings::Current();
+        if (isHidden() == settings.enabled) {
+            setVisible(settings.enabled);
+            _clock.restart();
+        }
+        if (!settings.enabled || (window() && window()->isMinimized())) {
 			_clock.restart();
 			return;
 		}
-		const auto dt = std::min(_clock.restart() / 1000., 0.08);
+		if (_dense != settings.dense) {
+            XeroResetFlakes();
+        }
+        const auto dt = std::min(_clock.restart() / 1000., 0.08)
+            * (settings.slow ? 0.55 : 1.);
 		_elapsed += dt;
 		auto dirty = QRegion();
 		for (auto &flake : _flakes) {
@@ -151,7 +161,8 @@ private:
 
 	void XeroResetFlakes() {
 		_flakes.clear();
-		const auto count = qBound(16, (width() * height()) / 28000, 64);
+		_dense = XeroSnowSettings::Current().dense;
+        const auto count = qBound(6, (width() * height()) / (_dense ? 16000 : 38000), 76);
 		auto random = std::mt19937(0x5845524Fu); // XERO
 		auto uniform = std::uniform_real_distribution<double>(0., 1.);
 		_flakes.reserve(count);
@@ -170,6 +181,7 @@ private:
 		}
 	}
 
+	bool _dense = false;
 	std::vector<Flake> _flakes;
 	QPainterPath _path;
 	QElapsedTimer _clock;
@@ -188,6 +200,7 @@ CTOR_NEW = """\tsetAttribute(Qt::WA_OpaquePaintEvent);
 \t// XeroGram: snowflakes sit above all body children (chats, login, layers).
 \t_snowfall = new XeroSnowfall(bodyWidget());
 \t_snowfall->setGeometry(bodyWidget()->rect());
+\t_snowfall->setVisible(XeroSnowSettings::Current().enabled);
 \traiseSnowfall();
 }
 
