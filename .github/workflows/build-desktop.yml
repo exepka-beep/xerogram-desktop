@@ -182,14 +182,6 @@ jobs:
           python scripts/patch_wallet_balance.py "$SRC"
           grep -q 'XeroGram: wallet.getState is the balance authority' "$SRC"
 
-      - name: Skip toncenter fee preview for ledger transfers.
-        shell: bash
-        run: |
-          set -euo pipefail
-          SRC="$GITHUB_WORKSPACE/TBuild/$REPO_NAME/Telegram/SourceFiles/wallet/wallet_session.cpp"
-          python scripts/patch_wallet_zero_fee.py "$SRC"
-          grep -q 'XeroGram: telesrv debits its internal ledger' "$SRC"
-
       - name: Enable wallet-card NFT stickers.
         shell: bash
         run: |
@@ -198,7 +190,7 @@ jobs:
           grep -q 'wallet.setCardStickers' \
             "$GITHUB_WORKSPACE/TBuild/$REPO_NAME/Telegram/SourceFiles/mtproto/scheme/api.tl"
 
-      - name: Provide the custodial wallet-engine patch.
+      - name: Prepare wallet-engine dependency pins.
         shell: bash
         run: |
           set -euo pipefail
@@ -210,14 +202,8 @@ jobs:
           # while the applier command runs one level deeper and uses ../../../.
           PATCHES="$TBUILD/xerogram-patches"
           mkdir -p "$PATCHES"
-          cp "$GITHUB_WORKSPACE/patches/wallet-engine-custodial.patch" \
-            "$PATCHES/wallet-engine-custodial.patch"
           cp "$GITHUB_WORKSPACE/scripts/patch_wallet_custodial.py" \
             "$PATCHES/patch_wallet_custodial.py"
-          test -s "$PATCHES/wallet-engine-custodial.patch"
-          grep -q 'XeroGram: custodial wallets have no BIP39' \
-            "$PATCHES/patch_wallet_custodial.py"
-          echo "custodial patch files: $PATCHES"
           ls -la "$PATCHES"
 
       - name: Move unique gifts into the in-app wallet.
@@ -227,6 +213,16 @@ jobs:
           python scripts/patch_gift_wallet.py "$GITHUB_WORKSPACE/TBuild/$REPO_NAME"
           grep -q 'MTPpayments_WithdrawStarGift' \
             "$GITHUB_WORKSPACE/TBuild/$REPO_NAME/Telegram/SourceFiles/boxes/transfer_gift_box.cpp"
+
+      - name: Enable authorized GRAM transfers, wallet collections and profile balance.
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$GITHUB_WORKSPACE/TBuild/$REPO_NAME"
+          PATCH="$GITHUB_WORKSPACE/patches/desktop-wallet-layer232.patch"
+          git -C "$SRC" apply --check "$PATCH"
+          git -C "$SRC" apply "$PATCH"
+          grep -q 'LAYER 232' "$SRC/Telegram/SourceFiles/mtproto/scheme/api.tl"
 
       - name: Use the XeroGram server RSA key.
         shell: bash
@@ -327,11 +323,10 @@ jobs:
           fi
           # Fail fast instead of two hours into Libraries: the patch must be
           # referenced from a directory the `patches` stage does not delete.
-          grep -qF '../../xerogram-patches/wallet-engine-custodial.patch' "$PREP"
+          grep -qF '../../xerogram-patches/patch_wallet_custodial.py' "$PREP"
           grep -qF 'python ../../../xerogram-patches/patch_wallet_custodial.py .' "$PREP"
-          test -s "$TBUILD/xerogram-patches/wallet-engine-custodial.patch"
           test -s "$TBUILD/xerogram-patches/patch_wallet_custodial.py"
-          echo "Qt собирается без debug info; custodial-патч в безопасности."
+          echo "Qt: debug information disabled; wallet dependency helper verified."
 
       - name: First set up.
         shell: bash
@@ -625,14 +620,6 @@ jobs:
           python scripts/patch_wallet_balance.py "$SRC"
           grep -q 'XeroGram: wallet.getState is the balance authority' "$SRC"
 
-      - name: Skip toncenter fee preview for ledger transfers.
-        shell: bash
-        run: |
-          set -euo pipefail
-          SRC="$GITHUB_WORKSPACE/TBuild/$REPO_NAME/Telegram/SourceFiles/wallet/wallet_session.cpp"
-          python scripts/patch_wallet_zero_fee.py "$SRC"
-          grep -q 'XeroGram: telesrv debits its internal ledger' "$SRC"
-
       - name: Enable wallet-card NFT stickers.
         shell: bash
         run: |
@@ -641,7 +628,7 @@ jobs:
           grep -q 'wallet.setCardStickers' \
             "$GITHUB_WORKSPACE/TBuild/$REPO_NAME/Telegram/SourceFiles/mtproto/scheme/api.tl"
 
-      - name: Provide the custodial wallet-engine patch.
+      - name: Prepare wallet-engine dependency pins.
         shell: bash
         run: |
           set -euo pipefail
@@ -653,14 +640,8 @@ jobs:
           # while the applier command runs one level deeper and uses ../../../.
           PATCHES="$TBUILD/xerogram-patches"
           mkdir -p "$PATCHES"
-          cp "$GITHUB_WORKSPACE/patches/wallet-engine-custodial.patch" \
-            "$PATCHES/wallet-engine-custodial.patch"
           cp "$GITHUB_WORKSPACE/scripts/patch_wallet_custodial.py" \
             "$PATCHES/patch_wallet_custodial.py"
-          test -s "$PATCHES/wallet-engine-custodial.patch"
-          grep -q 'XeroGram: custodial wallets have no BIP39' \
-            "$PATCHES/patch_wallet_custodial.py"
-          echo "custodial patch files: $PATCHES"
           ls -la "$PATCHES"
 
       - name: Move unique gifts into the in-app wallet.
@@ -670,6 +651,16 @@ jobs:
           python scripts/patch_gift_wallet.py "$GITHUB_WORKSPACE/TBuild/$REPO_NAME"
           grep -q 'MTPpayments_WithdrawStarGift' \
             "$GITHUB_WORKSPACE/TBuild/$REPO_NAME/Telegram/SourceFiles/boxes/transfer_gift_box.cpp"
+
+      - name: Enable authorized GRAM transfers, wallet collections and profile balance.
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$GITHUB_WORKSPACE/TBuild/$REPO_NAME"
+          PATCH="$GITHUB_WORKSPACE/patches/desktop-wallet-layer232.patch"
+          git -C "$SRC" apply --check "$PATCH"
+          git -C "$SRC" apply "$PATCH"
+          grep -q 'LAYER 232' "$SRC/Telegram/SourceFiles/mtproto/scheme/api.tl"
 
       - name: Use the XeroGram server RSA key.
         shell: bash
@@ -770,11 +761,10 @@ jobs:
           fi
           # Fail fast instead of two hours into Libraries: the patch must be
           # referenced from a directory the `patches` stage does not delete.
-          grep -qF '../../xerogram-patches/wallet-engine-custodial.patch' "$PREP"
+          grep -qF '../../xerogram-patches/patch_wallet_custodial.py' "$PREP"
           grep -qF 'python ../../../xerogram-patches/patch_wallet_custodial.py .' "$PREP"
-          test -s "$TBUILD/xerogram-patches/wallet-engine-custodial.patch"
           test -s "$TBUILD/xerogram-patches/patch_wallet_custodial.py"
-          echo "Qt собирается без debug info; custodial-патч в безопасности."
+          echo "Qt: debug information disabled; wallet dependency helper verified."
 
       - name: First set up.
         shell: bash

@@ -33,7 +33,7 @@ cache they are erased and the run dies at the `wallet-engine` stage with
 
     [ERROR] Nothing found: patches/wallet-engine-custodial.patch
 
-Therefore our two files live in `TBuild/xerogram-patches/`, a sibling of
+The dependency helper lives in `TBuild/xerogram-patches/`, a sibling of
 `Libraries/` that prepare.py never manages. Dependency patterns are globbed
 from `Libraries/win64` and therefore use `../../xerogram-patches/...`; the
 applier command runs from `Libraries/win64/wallet-engine` and therefore uses
@@ -69,7 +69,6 @@ OLD_DEP_EXPANDED_SCRIPT = (
 )
 NEW_DEP = (
     "depends:patches/wallet-engine.patch\n"
-    f"depends:{DEP_SAFE_DIR}/wallet-engine-custodial.patch\n"
     f"depends:{DEP_SAFE_DIR}/patch_wallet_custodial.py"
 )
 
